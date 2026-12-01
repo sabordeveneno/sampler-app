@@ -1,0 +1,1485 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sampler</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    margin: 0; padding: 12px; background: #000; color: #ddd; transition: background 0.2s;
+  }
+  h2 { font-size: 0.95rem; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
+  .app { max-width: 960px; margin: 0 auto; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin-bottom: 12px; font-size: 0.9rem; }
+  button, select, input { font-size: 1rem; font-family: inherit; }
+  .scene-nav button { min-width: 56px; min-height: 44px; }
+  .scene-number {
+    min-width: 52px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+    background: #262623; border: 1px solid #55534c; border-radius: 2px; font-weight: bold; font-size: 0.95rem; padding: 0 8px;
+  }
+
+  /* Título da cena: contador, nome e cor reunidos em uma única caixa */
+  .scene-title {
+    display: flex; align-items: center; gap: 8px;
+    background: #262623; border: 1px solid #55534c; border-radius: 2px; padding: 4px 8px;
+  }
+  .scene-title .scene-number { min-width: 0; min-height: 0; border: none; background: transparent; padding: 0; font-size: 0.8rem; opacity: 0.6; }
+  #sceneName {
+    background: transparent; border: none; color: #ddd; font-weight: bold; font-family: inherit;
+    font-size: 1.05rem; text-align: center; min-width: 180px; min-height: 36px; outline: none;
+  }
+  #sceneBg { width: 28px; height: 28px; padding: 0; border: 1px solid #55534c; background: none; cursor: pointer; }
+
+  #outputMode { min-height: 44px; background: #262623; color: #ddd; border: 1px solid #55534c; border-radius: 2px; padding: 6px; }
+  .menu-btn {
+    min-height: 44px; padding: 0 12px; background: #262623; color: #ddd;
+    border: 1px solid #55534c; border-radius: 2px; cursor: pointer;
+  }
+  .menu-btn[aria-expanded="true"] { border-color: #8a9a7b; color: #c9d6bd; }
+  .map-btn { min-width: 70px; min-height: 44px; }
+  .learning { border-color: #8a9a7b; color: #c9d6bd; }
+
+  /* Painel de configurações (escondido por padrão) */
+  .settings-menu[hidden] { display: none; }
+  .settings-menu {
+    background: #201f1c; border: 1px solid #44423c; border-radius: 2px; padding: 12px; margin-bottom: 12px;
+  }
+  .settings-menu label { display: inline-flex; align-items: center; gap: 6px; }
+  .key-section { margin-bottom: 12px; }
+  .key-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px;
+  }
+  .key-item { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; min-width: 0; }
+  .key-item .map-btn { width: 100%; }
+  .key-item input[type=color] { width: 100%; height: 36px; padding: 2px; border: 1px solid #55534c; border-radius: 2px; background: #262623; cursor: pointer; }
+  .latency-info { font-size: 0.85rem; opacity: 0.85; margin: 6px 0 0; }
+  .settings-footer { display: flex; justify-content: center; }
+
+  /* Grade de pads: espaço generoso entre eles */
+  .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 8px; }
+  .pad-wrap {
+    position: relative; aspect-ratio: 1 / 1; min-width: 0; width: 100%;
+    padding: 9%; /* encolhe o pad dentro da célula, abrindo mais espaço visual entre eles */
+  }
+  .pad {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    border: 2px solid #100f0d; border-radius: 3px; background: #333; color: #fff;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 4px;
+  }
+  /* Tocando: borda clara, sem brilho difuso */
+  .pad.playing { border-color: #fff; }
+  /* Próximo Chain selecionado, aguardando o fim do ciclo atual */
+  .pad.queued { outline: 2px dashed #fff; outline-offset: -6px; }
+  /* Pad sem amostra: mais apagado */
+  .pad.empty { opacity: 0.45; }
+  /* Nome do pad em destaque, centralizado (até 3 linhas) */
+  .pad-name {
+    max-width: 100%; padding: 0 6px; font-size: 0.9rem; font-weight: 700; line-height: 1.2;
+    text-align: center; overflow: hidden; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  }
+  /* Tecla do pad, discreta, no canto superior esquerdo */
+  .pad-key {
+    position: absolute; left: 4px; top: 4px; pointer-events: none;
+    font-size: 0.65rem; line-height: 1; padding: 3px 5px; opacity: 0.8;
+    border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 2px; text-transform: uppercase;
+  }
+  .pad-mode {
+    position: absolute; left: 4px; bottom: 4px;
+    font-size: 0.6rem; opacity: 0.75; pointer-events: none; text-transform: uppercase; letter-spacing: 0.02em;
+  }
+
+  /* Posição da reprodução: linha fina que varre da esquerda para a direita durante o sample
+     (ou o ciclo, em loop/chain) e reinicia a cada repetição */
+  .pad-playhead {
+    position: absolute; top: 0; bottom: 0; width: 2px; left: 0;
+    background: #fff; opacity: 0; pointer-events: none;
+  }
+
+  /* Pitch do pad, discreto, no canto inferior direito (só aparece se != 0) */
+  .pad-pitch {
+    position: absolute; right: 4px; bottom: 4px;
+    font-size: 0.6rem; opacity: 0.9; pointer-events: none; letter-spacing: 0.02em;
+  }
+
+  /* Botão de configuração sobreposto ao canto do pad */
+  .pad-gear {
+    position: absolute; top: 3px; right: 3px; z-index: 2;
+    min-width: 28px; min-height: 28px; padding: 0;
+    background: rgba(0, 0, 0, 0.55); color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 2px; cursor: pointer;
+  }
+  .pad-gear[aria-expanded="true"] { border-color: #8a9a7b; }
+
+  /* Painel de configuração: sempre um cartão centralizado na tela (não fica preso ao
+     tamanho do pad que o abriu), rolável caso o conteúdo não caiba */
+  .pad-cfg {
+    display: none; position: fixed; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: min(92vw, 420px); max-height: 80vh; z-index: 6; overflow-y: auto; overflow-x: hidden;
+    background: #201f1c; border: 2px solid #6b7a5d; border-radius: 4px;
+    padding: 10px; font-size: 0.85rem;
+    flex-direction: column;
+  }
+  .pad-cfg.open { display: flex; }
+  .pad-cfg-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 2px; font-weight: bold; border-bottom: 1px solid #44423c; padding-bottom: 2px;
+  }
+  .pad-cfg-close { min-width: 34px; min-height: 34px; padding: 0; border: 1px solid #55534c; background: #262623; color: #ddd; border-radius: 2px; }
+  .pad-cfg .field { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+  /* Campo empilhado: rótulo em cima, controle embaixo (usado pelo seletor de modo, que
+     precisa de mais largura do que a coluna estreita de .cfg-row permite) */
+  .cfg-stack { display: flex; flex-direction: column; gap: 3px; }
+  .cfg-stack > small { font-size: 0.8rem; opacity: 0.8; }
+  /* Modo por botões, em vez de lista suspensa: uma única fileira, mesmo que aperte.
+     A cor de cada botão acompanha a cor configurada para aquele modo (definida via JS). */
+  .mode-buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+  .mode-btn {
+    min-height: 42px; padding: 2px 1px; line-height: 1.1; font-size: 0.6rem;
+    color: #fff; border: 2px solid transparent; border-radius: 2px; cursor: pointer; opacity: 0.55;
+  }
+  .mode-btn.selected { opacity: 1; border-color: #fff; }
+  .pad-cfg .file-wrap { display: flex; gap: 4px; align-items: center; min-width: 0; }
+  .file-btn {
+    flex: 1; min-width: 0; min-height: 34px; line-height: 34px; padding: 0 6px; font-size: 0.8rem;
+    background: #333; color: #ddd; border: 1px solid #55534c; border-radius: 2px; cursor: pointer;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
+  }
+  .file-btn input { display: none; }
+  .pad-cfg button { min-height: 34px; font-size: 0.8rem; }
+  /* Controle por botões -/+ com o valor no meio, sem slider (volume e pitch) */
+  .stepper-ctl { display: flex; align-items: stretch; gap: 4px; }
+  .stepper-btn {
+    min-width: 34px; min-height: 34px; padding: 0; line-height: 1; font-size: 0.9rem;
+    background: #333; color: #ddd; border: 1px solid #55534c; border-radius: 2px; cursor: pointer;
+  }
+  .stepper-btn:disabled { opacity: 0.4; cursor: default; }
+  .stepper-val {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    min-width: 0; font-variant-numeric: tabular-nums; cursor: pointer;
+    border: 1px solid #44423c; border-radius: 2px;
+  }
+  .stepper-val:hover { border-color: #8a9a7b; }
+
+  /* Remover amostra: ação destrutiva, isolada numa barra própria para não ficar perto do × de fechar */
+  .remove-sample-btn {
+    width: 100%; min-height: 34px; margin-top: 4px; padding: 0 6px;
+    background: #4a1f1b; color: #e8b9b3; border: 1px solid #6e2e27; border-radius: 2px; cursor: pointer;
+    font-family: inherit; font-size: 0.78rem;
+  }
+  .remove-sample-btn:disabled { opacity: 0.4; cursor: default; }
+  /* Linhas compactas do painel: rótulo à esquerda, controle à direita */
+  .cfg-row { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; gap: 4px; }
+  .cfg-row small { font-size: 0.8rem; opacity: 0.8; }
+  .pad-cfg input[type=text] {
+    width: 100%; min-width: 0; min-height: 34px; font-size: 0.8rem; padding: 0 6px;
+    background: #333; color: #ddd; border: 1px solid #55534c; border-radius: 2px;
+  }
+
+  .panic-btn {
+    min-height: 44px; min-width: 110px;
+    background: #7a2b22; color: #fff; border: 1px solid #100f0d; border-radius: 2px;
+    font-weight: bold; cursor: pointer; font-family: inherit;
+  }
+  .panic-btn:active { background: #9c382b; }
+  @media (max-width: 600px) {
+    .pads { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  /* Pano de fundo atrás do painel de configuração, que agora é sempre um modal central */
+  #cfgBackdrop { display: none; }
+  #cfgBackdrop.visible {
+    display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 4;
+  }
+
+  /* Enquanto os samples salvos ainda estão sendo recarregados, os pads ficam esmaecidos
+     e não respondem ao toque (ver carregamento inicial) */
+  .pads.loading { opacity: 0.5; pointer-events: none; }
+  .loading-note { text-align: center; font-size: 0.8rem; opacity: 0.8; margin: 0 0 8px; }
+  .loading-note[hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<div class="bar">
+  <button id="toggleSettings" class="menu-btn" aria-expanded="false" aria-controls="settingsMenu">⚙ Configurações</button>
+  <button id="panicBtn" class="panic-btn">⏹ Pânico</button>
+</div>
+
+<div id="settingsMenu" class="settings-menu" hidden>
+  <div class="key-section">
+    <h2>Cena atual</h2>
+    <button id="clearSceneBtn" class="menu-btn">🗑 Limpar todos os samples desta cena</button>
+  </div>
+  <div class="key-section">
+    <h2>Áudio</h2>
+    <label>Saída:
+      <select id="outputMode" aria-label="Modo de saída">
+        <option value="stereo">Estéreo (L/R)</option>
+        <option value="mono">Mono (L+R)</option>
+      </select>
+    </label>
+    <p id="latency" class="latency-info">Latência: --</p>
+  </div>
+  <div class="key-section">
+    <h2>Cores dos modos</h2>
+    <div id="modeColorGrid" class="key-grid"></div>
+  </div>
+  <div class="key-section">
+    <h2>Teclas dos pads</h2>
+    <div id="padKeyGrid" class="key-grid"></div>
+  </div>
+  <div class="key-section">
+    <h2>Teclas de cena e pânico</h2>
+    <div id="actionKeyGrid" class="key-grid"></div>
+  </div>
+  <div class="settings-footer">
+    <button id="closeSettings" class="menu-btn">Fechar</button>
+  </div>
+</div>
+
+<div class="bar scene-nav">
+  <button id="scenePrev">◀</button>
+  <div class="scene-title">
+    <span id="sceneNumber" class="scene-number" aria-label="Número da cena">1/8</span>
+    <input id="sceneName" type="text" maxlength="24" aria-label="Nome da cena">
+    <input id="sceneBg" type="color" title="Cor de fundo da cena" aria-label="Cor de fundo da cena">
+  </div>
+  <button id="sceneNext">▶</button>
+</div>
+
+<p id="loadingNote" class="loading-note" hidden>Carregando amostras salvas…</p>
+<div id="pads" class="pads"></div>
+
+</div>
+
+<script>
+const PAD_COUNT = 8;
+const SCENE_COUNT = 8;
+const DEFAULT_PAD_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyA', 'KeyS', 'KeyD', 'KeyF'];
+const DEFAULT_BG = '#000000';
+const STORAGE_KEY = 'sampler-config-v1';
+const DB_NAME = 'sampler-db';
+const DB_STORE = 'samples';
+// Os ids internos continuam os mesmos (configurações salvas seguem válidas); só os rótulos mudaram
+const MODE_LABELS = {
+  retrig: 'Shot', continuum: 'Shot (Continuum)', hold: 'Shot (Hold)',
+  loop: 'Loop', chain: 'Loop (Chain)'
+};
+
+// Envelope de volume de cada voz (em segundos)
+const FADE_IN = 0.001;
+const FADE_OUT = 0.001;
+// Limite de vozes simultâneas por pad (modo continuum)
+const MAX_VOICES = 16;
+// Pitch por pad: passos inteiros de meio tom (sem time-stretch: muda a velocidade junto)
+const PITCH_MIN = -7;
+const PITCH_MAX = 7;
+const pitchToRate = st => Math.pow(2, st / 12);
+const clampPitch = v => Math.max(PITCH_MIN, Math.min(PITCH_MAX, Math.round(Number(v) || 0)));
+const pitchText = st => (st > 0 ? `+${st}` : `${st}`);
+// Volume por pad: 0% a 300%, em passos de VOL_STEP%, com botões -/+ (sem slider)
+const VOL_MIN = 0;
+const VOL_MAX = 300;
+const VOL_STEP = 10;
+const VOL_DEFAULT = 100;
+const clampVolPct = v => Math.max(VOL_MIN, Math.min(VOL_MAX, Math.round(Number(v) || 0)));
+// Nome do pad: padrão é o nome do sample (sem extensão), mas pode ser editado
+const stripExt = n => n.replace(/\.[^./\\]+$/, '');
+const displayName = pad => pad.name || (pad.sampleName ? stripExt(pad.sampleName) : 'vazio');
+
+// Configuração salva: teclas, nomes, cores e pads (os dados de áudio ficam no IndexedDB)
+let config = {
+  padKeys: [...DEFAULT_PAD_KEYS],
+  scenePrevKey: 'BracketLeft',
+  sceneNextKey: 'BracketRight',
+  panicKey: null,
+  outputMode: 'stereo', // 'stereo' | 'mono'
+  // Cor de fundo de cada modo de pad
+  // Shots (retrig, continuum, hold) em tons de azul; Loops (loop, chain) em tons de vermelho.
+  // São só os valores padrão: cada um pode ser trocado no painel de configurações.
+  modeColors: { retrig: '#1f4e8c', continuum: '#3d7bc4', hold: '#123058', loop: '#8c231f', chain: '#b4433a' },
+  scenes: Array.from({ length: SCENE_COUNT }, (_, i) => ({
+    name: `Cena ${i + 1}`,
+    bg: DEFAULT_BG,
+    pads: Array.from({ length: PAD_COUNT }, () => ({
+      sampleName: null,
+      name: '',         // nome exibido no pad (padrão: nome do sample, editável)
+      sampleId: null,   // referência ao buffer em memória
+      mode: 'retrig',   // 'retrig' | 'continuum' | 'loop' | 'chain' | 'hold'
+      volume: 1,        // 0 a 2
+      pitch: 0          // -7 a +7 semitons (inteiros)
+    }))
+  }))
+};
+
+let currentScene = 0;
+// Quando não é null, o próximo toque de tecla será atribuído a este alvo
+let learning = null; // { type: 'pad', index } | { type: 'scenePrev' } | { type: 'sceneNext' } | { type: 'panic' }
+
+const buffers = new Map();          // sampleId -> AudioBuffer (decodificado em memória)
+let nextSampleId = 1;
+
+// Vozes tocando, separadas por cena e pad: chave `${cena}-${pad}`
+const voices = new Map();
+function voiceSet(si, pi) {
+  const key = `${si}-${pi}`;
+  if (!voices.has(key)) voices.set(key, new Set());
+  return voices.get(key);
+}
+
+// Pad mantido pressionado (modo hold), guardando em qual cena foi tocado
+const heldScene = Array(PAD_COUNT).fill(null);
+
+// ----- Relógio do Loop Chain -----
+// Cada ciclo é agendado no tempo do áudio (precisão de amostra): o próximo ciclo já fica
+// programado antes do fim do atual, em vez de depender do evento de fim de reprodução,
+// evitando lacunas ou atraso na virada.
+// Só há uma cadeia ativa; o último pad selecionado vira o próximo ciclo. Cada referência
+// inclui a cena, permitindo transições mesmo após trocar de cena.
+let activeChain = null;  // { si, pi, src, startAt, endAt, nextSrc, nextPad }
+let pendingChain = null; // { si, pi } próximo pad escolhido, entra no fim do ciclo atual
+
+function sameChain(a, si, pi) {
+  return a !== null && a.si === si && a.pi === pi;
+}
+
+function renderChainState() {
+  for (let i = 0; i < PAD_COUNT; i++) renderPadState(i);
+}
+
+// Cancela uma voz agendada que ainda não começou
+function cancelScheduledVoice(src) {
+  if (src._set) src._set.delete(src);
+  try {
+    src._env.gain.cancelScheduledValues(0);
+    src._env.gain.setValueAtTime(0, ctx.currentTime);
+  } catch (e) { /* ignora */ }
+  try { src.stop(ctx.currentTime); } catch (e) { /* já parado */ }
+}
+
+// Muda o pitch de uma voz em andamento (loop comum)
+function setVoiceRate(src, rate) {
+  src._rate = rate;
+  src.playbackRate.setValueAtTime(rate, ctx.currentTime);
+}
+
+let firstSoundDone = false;
+const FIRST_SOUND_MARGIN = 0.2; // segundos de folga, só no primeiro som da sessão
+
+function firstSoundMargin() {
+  if (firstSoundDone) return 0;
+  firstSoundDone = true;
+  return FIRST_SOUND_MARGIN;
+}
+
+function chainBuf(si, pi) {
+  const pad = config.scenes[si].pads[pi];
+  const buf = pad.sampleId != null ? buffers.get(pad.sampleId) : null;
+  return buf && pad.mode === 'chain' ? buf : null;
+}
+
+// Cria a voz de um ciclo do Chain (when = tempo do contexto; null = agora)
+function chainVoice(si, pi, when, margin = 0) {
+  const buf = chainBuf(si, pi);
+  if (!buf) return null;
+  const t = margin ? (when ?? ctx.currentTime) + margin : when;
+  const src = playBuffer(si, pi, buf, false, () => chainEnded(src), t);
+  return src;
+}
+
+// Programa (ou reprograma) o próximo ciclo do Chain para o fim do ciclo atual
+function scheduleNext() {
+  const c = activeChain;
+  if (!c) return;
+  // Se o fim do ciclo já passou, a promoção do próximo ciclo está a caminho: não mexe
+  if (c.endAt <= ctx.currentTime) return;
+  if (c.nextSrc) {
+    cancelScheduledVoice(c.nextSrc);
+    c.nextSrc = null;
+    c.nextPad = null;
+  }
+  let target = pendingChain ?? { si: c.si, pi: c.pi };
+  let src = chainVoice(target.si, target.pi, c.endAt);
+  if (!src && pendingChain) {
+    // O pad escolhido deixou de ser válido: continua no pad atual
+    pendingChain = null;
+    target = { si: c.si, pi: c.pi };
+    src = chainVoice(target.si, target.pi, c.endAt);
+  }
+  c.nextSrc = src;
+  c.nextPad = src ? target : null;
+  renderChainState();
+}
+
+// Fim natural de um ciclo: o próximo já começou no áudio, então só atualiza o estado
+function chainEnded(src) {
+  const c = activeChain;
+  if (!c || c.src !== src) return;
+  if (!c.nextSrc) {
+    activeChain = null;
+    renderChainState();
+    return;
+  }
+  if (pendingChain && c.nextPad && sameChain(pendingChain, c.nextPad.si, c.nextPad.pi)) {
+    pendingChain = null;
+  }
+  const n = c.nextSrc;
+  activeChain = {
+    si: c.nextPad.si, pi: c.nextPad.pi, src: n,
+    startAt: c.endAt, endAt: c.endAt + n.buffer.duration / n._rate,
+    nextSrc: null, nextPad: null
+  };
+  scheduleNext();
+  renderChainState();
+}
+
+// Chain parado: inicia um ciclo imediato
+function startChain(si, pi, margin = 0) {
+  const src = chainVoice(si, pi, null, margin);
+  if (!src) return;
+  activeChain = {
+    si, pi, src,
+    startAt: src._startAt, endAt: src._startAt + src.buffer.duration / src._rate,
+    nextSrc: null, nextPad: null
+  };
+  scheduleNext();
+}
+
+function cancelChainForPad(si, pi) {
+  if (sameChain(activeChain, si, pi)) {
+    if (activeChain.nextSrc) cancelScheduledVoice(activeChain.nextSrc);
+    activeChain = null;
+    pendingChain = null;
+  } else if (sameChain(pendingChain, si, pi)) {
+    pendingChain = null;
+    if (activeChain) scheduleNext(); // o próximo ciclo volta a ser o pad atual
+  }
+}
+
+function toggleChain(si, pi) {
+  if (sameChain(activeChain, si, pi)) {
+    if (pendingChain) {
+      // Há uma transição agendada: tocar no pad atual cancela somente a troca.
+      // A reprodução atual continua normalmente em loop.
+      pendingChain = null;
+      scheduleNext();
+    } else {
+      // Sem transição pendente: segundo toque desliga, como no modo Loop.
+      stopPad(si, pi);
+    }
+  } else if (activeChain) {
+    // Só há uma posição de espera: a seleção mais recente vence.
+    pendingChain = { si, pi };
+    scheduleNext();
+  } else {
+    startChain(si, pi, firstSoundMargin());
+  }
+  renderChainState();
+}
+
+// ----- Armazenamento (IndexedDB) -----
+const dbReady = new Promise((resolve, reject) => {
+  const req = indexedDB.open(DB_NAME, 1);
+  req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+
+async function dbRun(mode, fn) {
+  const db = await dbReady;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, mode);
+    const req = fn(tx.objectStore(DB_STORE));
+    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const dbPut = (key, value) => dbRun('readwrite', s => s.put(value, key));
+const dbGet = key => dbRun('readonly', s => s.get(key));
+const dbDelete = key => dbRun('readwrite', s => s.delete(key));
+
+// Chave única por cena + pad
+const sampleKey = (si, pi) => `scene${si}-pad${pi}`;
+
+// ----- Áudio -----
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const ctx = new AudioCtx({ latencyHint: 0.005 }); // 5 ms
+
+const master = ctx.createGain();
+master.gain.value = 0.5;
+
+// Saída estéreo e saída mono (L+R) em paralelo; só uma fica ativa por vez
+const stereoOut = ctx.createGain();
+const monoOut = ctx.createGain();
+// Com 1 canal, o nó faz a soma L+R (média (L+R)/2) para evitar saturação
+monoOut.channelCount = 1;
+monoOut.channelCountMode = 'explicit';
+monoOut.channelInterpretation = 'speakers';
+
+master.connect(stereoOut);
+master.connect(monoOut);
+stereoOut.connect(ctx.destination);
+monoOut.connect(ctx.destination);
+
+function applyOutputMode() {
+  const isMono = config.outputMode === 'mono';
+  const t = ctx.currentTime;
+  stereoOut.gain.setTargetAtTime(isMono ? 0 : 1, t, 0.01);
+  monoOut.gain.setTargetAtTime(isMono ? 1 : 0, t, 0.01);
+}
+
+// Um GainNode por cena e por pad: cada cena tem seu próprio volume de pad
+const padGains = Array.from({ length: SCENE_COUNT }, () =>
+  Array.from({ length: PAD_COUNT }, () => {
+    const g = ctx.createGain();
+    g.connect(master);
+    return g;
+  })
+);
+
+// Aplica o volume salvo de cada pad de cada cena
+function initGains() {
+  config.scenes.forEach((s, si) => {
+    s.pads.forEach((p, pi) => {
+      padGains[si][pi].gain.value = p.volume;
+    });
+  });
+}
+
+// ----- Persistência de configuração -----
+function save() {
+  const toSave = {
+    padKeys: config.padKeys,
+    scenePrevKey: config.scenePrevKey,
+    sceneNextKey: config.sceneNextKey,
+    panicKey: config.panicKey,
+    outputMode: config.outputMode,
+    modeColors: config.modeColors,
+    scenes: config.scenes.map(s => ({
+      name: s.name,
+      bg: s.bg,
+      pads: s.pads.map(p => ({ sampleName: p.sampleName, name: p.name, mode: p.mode, volume: p.volume, pitch: p.pitch }))
+    }))
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+}
+
+function load() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return;
+  try {
+    const saved = JSON.parse(raw);
+    config.padKeys = saved.padKeys ?? config.padKeys;
+    config.scenePrevKey = saved.scenePrevKey ?? config.scenePrevKey;
+    config.sceneNextKey = saved.sceneNextKey ?? config.sceneNextKey;
+    config.panicKey = saved.panicKey ?? config.panicKey;
+    config.outputMode = saved.outputMode ?? config.outputMode;
+    if (saved.modeColors) config.modeColors = { ...config.modeColors, ...saved.modeColors };
+    if (Array.isArray(saved.scenes)) {
+      saved.scenes.slice(0, SCENE_COUNT).forEach((s, si) => {
+        config.scenes[si].name = s.name ?? config.scenes[si].name;
+        config.scenes[si].bg = s.bg ?? config.scenes[si].bg;
+        (s.pads || []).slice(0, PAD_COUNT).forEach((p, pi) => {
+          const target = config.scenes[si].pads[pi];
+          target.sampleName = p.sampleName ?? null;
+          // Modos antigos que não existem mais: 'oneshot' vira 'retrig', e o extinto
+          // 'loopsync' vira 'loop' (o grupo de sincronia foi descontinuado)
+          target.mode = p.mode === 'oneshot' ? 'retrig' : (p.mode === 'loopsync' ? 'loop' : (p.mode ?? 'retrig'));
+          target.volume = typeof p.volume === 'number' ? p.volume : 1;
+          target.pitch = clampPitch(p.pitch);
+          target.name = (typeof p.name === 'string' && p.name)
+            ? p.name
+            : (target.sampleName ? stripExt(target.sampleName) : '');
+        });
+      });
+    }
+  } catch (e) {
+    console.warn('Configuração salva inválida', e);
+  }
+}
+
+// Recarrega os samples do IndexedDB e os decodifica novamente
+async function restoreSamples() {
+  for (let si = 0; si < SCENE_COUNT; si++) {
+    for (let pi = 0; pi < PAD_COUNT; pi++) {
+      const pad = config.scenes[si].pads[pi];
+      if (!pad.sampleName) continue;
+      try {
+        const rec = await dbGet(sampleKey(si, pi));
+        if (!rec || !rec.blob) throw new Error('amostra não encontrada no armazenamento');
+        const audio = await ctx.decodeAudioData(await rec.blob.arrayBuffer());
+        const id = nextSampleId++;
+        buffers.set(id, audio);
+        pad.sampleId = id;
+        pad.sampleName = rec.name;
+        if (!pad.name) pad.name = stripExt(rec.name);
+      } catch (e) {
+        console.warn(`Não foi possível restaurar cena ${si + 1}, pad ${pi + 1}`, e);
+        pad.sampleId = null;
+        pad.sampleName = null;
+        pad.name = '';
+      }
+    }
+  }
+  save();
+  renderAll();
+}
+
+// Enquanto os samples salvos ainda não foram recarregados do IndexedDB e decodificados,
+// os pads ficam travados: sem isso, um toque bem no início (antes do restoreSamples()
+// terminar) encontrava o pad ainda sem sampleId e simplesmente não tocava nada — exatamente
+// o "só funciona a partir da segunda vez que abro" que fica mais perceptível em navegadores
+// com IndexedDB/decodeAudioData mais lentos.
+let samplesReady = false;
+const loadingNoteEl = document.getElementById('loadingNote');
+
+function setSamplesReady(ready) {
+  samplesReady = ready;
+  padsEl.classList.toggle('loading', !ready);
+  loadingNoteEl.hidden = ready;
+}
+
+// ----- Samples -----
+async function loadSample(file, padIndex) {
+  if (ctx.state !== 'running') await ctx.resume();
+  const si = currentScene; // a cena pode mudar durante o await
+  const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+
+  stopPad(si, padIndex);
+  const id = nextSampleId++;
+  buffers.set(id, audio);
+
+  const pad = config.scenes[si].pads[padIndex];
+  // Mantém o nome personalizado; só troca se ainda era o nome padrão do sample anterior
+  const oldDefault = pad.sampleName ? stripExt(pad.sampleName) : '';
+  if (!pad.name || pad.name === oldDefault) pad.name = stripExt(file.name);
+  pad.sampleId = id;
+  pad.sampleName = file.name;
+
+  // O próprio File (Blob) é guardado no IndexedDB
+  await dbPut(sampleKey(si, padIndex), { name: file.name, blob: file });
+  save();
+  renderAll();
+}
+
+async function clearSample(padIndex) {
+  const si = currentScene;
+  const pad = config.scenes[si].pads[padIndex];
+  stopPad(si, padIndex);
+  if (pad.sampleId != null) buffers.delete(pad.sampleId);
+  pad.sampleId = null;
+  pad.sampleName = null;
+  pad.name = '';
+  save();
+  try {
+    await dbDelete(sampleKey(si, padIndex));
+  } catch (e) {
+    console.warn('Erro ao remover amostra do armazenamento', e);
+  }
+  renderAll();
+}
+
+// Remove todos os samples da cena atual (pede confirmação antes, por ser destrutivo)
+async function clearSceneSamples() {
+  const si = currentScene;
+  const scene = config.scenes[si];
+  const hasAny = scene.pads.some(p => p.sampleName);
+  if (!hasAny) {
+    alert('Esta cena já não tem nenhum sample.');
+    return;
+  }
+  const ok = confirm(`Remover todos os samples da cena "${scene.name}"? Essa ação não pode ser desfeita.`);
+  if (!ok) return;
+  for (let pi = 0; pi < PAD_COUNT; pi++) {
+    if (scene.pads[pi].sampleName) await clearSample(pi);
+  }
+}
+
+// ----- Reprodução -----
+// Para uma voz com fade curto, evitando cliques
+function fadeAndStop(src) {
+  const env = src._env;
+  const t = ctx.currentTime;
+  env.gain.cancelScheduledValues(t);
+  env.gain.setValueAtTime(env.gain.value, t);
+  env.gain.linearRampToValueAtTime(0, t + FADE_OUT);
+  try { src.stop(t + FADE_OUT + 0.005); } catch (e) { /* já parado */ }
+}
+
+function playBuffer(si, pi, buf, loop, onNaturalEnd = null, when = null) {
+  const set = voiceSet(si, pi);
+  const src = ctx.createBufferSource();
+  const env = ctx.createGain();
+  src.buffer = buf;
+  src.loop = loop;
+  // Pitch do pad: playbackRate comum (acelera/desacelera junto com o tom)
+  const rate = pitchToRate(config.scenes[si].pads[pi].pitch);
+  src.playbackRate.value = rate;
+
+  // Início imediato ou agendado (when, em tempo do contexto)
+  const now = ctx.currentTime;
+  const t = when != null ? Math.max(when, now) : now;
+
+  // Fade-in curto para evitar clique no início
+  env.gain.setValueAtTime(0, t);
+  env.gain.linearRampToValueAtTime(1, t + FADE_IN);
+
+  src.connect(env);
+  // A voz sai pelo ganho da cena e do pad em que foi disparada
+  env.connect(padGains[si][pi]);
+  src.onended = () => {
+    set.delete(src);
+    if (onNaturalEnd) onNaturalEnd();
+    renderPadState(pi);
+  };
+  src._env = env;
+  src._set = set;
+  src._startAt = t;   // quando começa a soar
+  src._rate = rate;
+  src.start(t);
+  set.add(src);
+  // Quando o início é agendado, atualiza o visual no momento em que a voz entra
+  if (t > now) setTimeout(renderChainState, (t - now) * 1000 + 30);
+  renderPadState(pi);
+  return src;
+}
+
+function startPad(i) {
+  if (!samplesReady) return; // ainda recarregando os samples salvos; evita o pad "comer" o toque
+  const si = currentScene;
+  const pad = config.scenes[si].pads[i];
+  const buf = pad.sampleId != null ? buffers.get(pad.sampleId) : null;
+  if (!buf) return;
+
+  if (pad.mode === 'hold') heldScene[i] = si;
+
+  if (pad.mode === 'chain') {
+    toggleChain(si, i);
+    return;
+  }
+
+  // Quando ainda é o primeiro som da sessão, agenda um pouco à frente; depois disso, 0
+  const when = () => {
+    const m = firstSoundMargin();
+    return m ? ctx.currentTime + m : null;
+  };
+
+  if (pad.mode === 'loop') {
+    // Loop: liga ou desliga a cada toque
+    if (voiceSet(si, i).size) stopPad(si, i);
+    else playBuffer(si, i, buf, true, null, when());
+    return;
+  }
+
+  if (pad.mode === 'continuum') {
+    // Continuum: sobrepõe ao que já está tocando, até o limite de vozes
+    const set = voiceSet(si, i);
+    while (set.size >= MAX_VOICES) {
+      const oldest = set.values().next().value;
+      set.delete(oldest);
+      fadeAndStop(oldest);
+    }
+    playBuffer(si, i, buf, false, null, when());
+    return;
+  }
+
+  // Retrig e hold: recomeçam o arquivo a cada toque
+  stopPad(si, i);
+  playBuffer(si, i, buf, false, null, when());
+}
+
+function stopPad(si, i) {
+  cancelChainForPad(si, i);
+  const set = voiceSet(si, i);
+  for (const src of set) fadeAndStop(src);
+  set.clear();
+  renderChainState();
+}
+
+function stopAll() {
+  activeChain = null;
+  pendingChain = null;
+  heldScene.fill(null);
+  for (const set of voices.values()) {
+    for (const src of set) fadeAndStop(src);
+    set.clear();
+  }
+  renderChainState();
+}
+
+async function pressPad(i) {
+  if (ctx.state !== 'running') {
+    try {
+      await ctx.resume();
+    } catch (e) {
+      // Não trava: se falhar agora, tenta tocar mesmo assim e tenta de novo no próximo toque
+      console.warn('Não foi possível retomar o áudio', e);
+    }
+  }
+  startPad(i);
+}
+
+function releasePad(i) {
+  // Só o modo hold para ao soltar a tecla, na cena em que foi tocado
+  const si = heldScene[i] ?? currentScene;
+  heldScene[i] = null;
+  if (config.scenes[si].pads[i].mode === 'hold') stopPad(si, i);
+}
+
+// ----- Cenas -----
+// Trocar de cena não interrompe os samples que já estão tocando
+function switchScene(index) {
+  currentScene = (index + SCENE_COUNT) % SCENE_COUNT;
+  closeAllPadCfgs();
+  applySceneBg();
+  renderAll();
+}
+
+function applySceneBg() {
+  document.body.style.background = config.scenes[currentScene].bg;
+}
+
+// ----- Mapeamento de teclas -----
+function startLearning(target) {
+  learning = target;
+  renderAll();
+}
+
+function isLearning(type, index) {
+  return !!learning && learning.type === type && learning.index === index;
+}
+
+function assignKey(code) {
+  // Remove a tecla de qualquer outro lugar para não haver conflito
+  config.padKeys = config.padKeys.map(k => (k === code ? null : k));
+  if (config.scenePrevKey === code) config.scenePrevKey = null;
+  if (config.sceneNextKey === code) config.sceneNextKey = null;
+  if (config.panicKey === code) config.panicKey = null;
+
+  if (learning.type === 'pad') config.padKeys[learning.index] = code;
+  else if (learning.type === 'scenePrev') config.scenePrevKey = code;
+  else if (learning.type === 'sceneNext') config.sceneNextKey = code;
+  else if (learning.type === 'panic') config.panicKey = code;
+  save();
+}
+
+function keyLabel(code) {
+  if (!code) return '—';
+  return code.replace(/^Key/, '').replace(/^Digit/, '');
+}
+
+// ----- Painel de configurações (escondido) -----
+const settingsMenuEl = document.getElementById('settingsMenu');
+const toggleSettingsBtn = document.getElementById('toggleSettings');
+const closeSettingsBtn = document.getElementById('closeSettings');
+const padKeyGridEl = document.getElementById('padKeyGrid');
+const actionKeyGridEl = document.getElementById('actionKeyGrid');
+const modeColorGridEl = document.getElementById('modeColorGrid');
+const padKeyBtns = [];
+const actionKeyBtns = {};
+
+// Cria um item do painel: rótulo + botão que inicia o aprendizado da tecla
+function makeKeyItem(label, target) {
+  const wrap = document.createElement('div');
+  wrap.className = 'key-item';
+  const span = document.createElement('small');
+  span.textContent = label;
+  const btn = document.createElement('button');
+  btn.className = 'map-btn';
+  btn.addEventListener('click', () => startLearning(target));
+  wrap.append(span, btn);
+  return { wrap, btn };
+}
+
+function buildKeyMenu() {
+  for (let i = 0; i < PAD_COUNT; i++) {
+    const item = makeKeyItem(`Pad ${i + 1}`, { type: 'pad', index: i });
+    padKeyGridEl.appendChild(item.wrap);
+    padKeyBtns.push(item.btn);
+  }
+  [['scenePrev', 'Cena anterior'], ['sceneNext', 'Cena próxima'], ['panic', 'Pânico']].forEach(([type, label]) => {
+    const item = makeKeyItem(label, { type });
+    actionKeyGridEl.appendChild(item.wrap);
+    actionKeyBtns[type] = item.btn;
+  });
+}
+
+// Seletores de cor de cada modo (cor de fundo dos pads daquele modo)
+function buildModeColorMenu() {
+  Object.entries(MODE_LABELS).forEach(([mode, label]) => {
+    const wrap = document.createElement('label');
+    wrap.className = 'key-item';
+    const span = document.createElement('small');
+    span.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.value = config.modeColors[mode];
+    input.addEventListener('input', () => {
+      config.modeColors[mode] = input.value;
+      save();
+      renderPads();
+    });
+    wrap.append(span, input);
+    modeColorGridEl.appendChild(wrap);
+  });
+}
+
+// Atualiza os textos e o destaque de aprendizado de cada botão do painel
+function renderKeyMenu() {
+  padKeyBtns.forEach((b, i) => {
+    const learningThis = isLearning('pad', i);
+    b.textContent = learningThis ? 'Pressione…' : keyLabel(config.padKeys[i]);
+    b.classList.toggle('learning', learningThis);
+  });
+
+  const actionCodes = { scenePrev: config.scenePrevKey, sceneNext: config.sceneNextKey, panic: config.panicKey };
+  Object.entries(actionCodes).forEach(([type, code]) => {
+    const b = actionKeyBtns[type];
+    const learningThis = isLearning(type);
+    b.textContent = learningThis ? 'Pressione…' : keyLabel(code);
+    b.classList.toggle('learning', learningThis);
+  });
+}
+
+function setSettingsOpen(open) {
+  settingsMenuEl.hidden = !open;
+  toggleSettingsBtn.setAttribute('aria-expanded', String(open));
+  // Fechar o painel cancela qualquer aprendizado em andamento
+  if (!open) learning = null;
+  renderAll();
+}
+
+toggleSettingsBtn.addEventListener('click', () => setSettingsOpen(settingsMenuEl.hidden));
+closeSettingsBtn.addEventListener('click', () => setSettingsOpen(false));
+
+// ----- Eventos de teclado -----
+// Teclas físicas atualmente pressionadas (ignora repetições do teclado)
+const heldKeys = new Set();
+
+document.addEventListener('keydown', e => {
+  // Enquanto digita o nome de uma cena, as teclas não disparam pads nem trocam de cena
+  if (e.target instanceof HTMLTextAreaElement ||
+      (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
+
+  if (learning) {
+    e.preventDefault();
+    if (e.code !== 'Escape') assignKey(e.code);
+    learning = null;
+    renderAll();
+    return;
+  }
+
+  // Escape fecha o painel de configuração de pad aberto
+  if (e.code === 'Escape' && anyPadCfgOpen()) {
+    e.preventDefault();
+    closeAllPadCfgs();
+    return;
+  }
+
+  // Escape fecha o painel de configurações
+  if (e.code === 'Escape' && !settingsMenuEl.hidden) {
+    e.preventDefault();
+    setSettingsOpen(false);
+    return;
+  }
+
+  // Ignora repetições: pelo flag do navegador ou porque a tecla já está pressionada
+  if (e.repeat || heldKeys.has(e.code)) return;
+  heldKeys.add(e.code);
+
+  if (config.panicKey && e.code === config.panicKey) {
+    e.preventDefault();
+    stopAll();
+    return;
+  }
+
+  if (e.code === config.scenePrevKey) {
+    e.preventDefault();
+    switchScene(currentScene - 1);
+    return;
+  }
+  if (e.code === config.sceneNextKey) {
+    e.preventDefault();
+    switchScene(currentScene + 1);
+    return;
+  }
+
+  const i = config.padKeys.indexOf(e.code);
+  if (i !== -1) {
+    e.preventDefault();
+    pressPad(i);
+  }
+});
+
+document.addEventListener('keyup', e => {
+  heldKeys.delete(e.code);
+  const i = config.padKeys.indexOf(e.code);
+  if (i !== -1) releasePad(i);
+});
+
+// Se o app perder o foco, para tudo e esquece as teclas pressionadas
+window.addEventListener('blur', () => {
+  heldKeys.clear();
+  stopAll();
+});
+
+// ----- Interface: pads com configuração flutuante -----
+const padsEl = document.getElementById('pads');
+const padButtons = [];
+const padCfgs = [];
+const padPlayheads = [];
+
+function anyPadCfgOpen() {
+  return padCfgs.some(c => c.panel.classList.contains('open'));
+}
+
+// Pano de fundo atrás do painel de configuração, sempre um cartão centralizado na tela
+const cfgBackdrop = document.createElement('div');
+cfgBackdrop.id = 'cfgBackdrop';
+document.body.appendChild(cfgBackdrop);
+
+function syncCfgBackdrop() {
+  cfgBackdrop.classList.toggle('visible', anyPadCfgOpen());
+}
+
+function closePadCfg(i) {
+  const cfg = padCfgs[i];
+  cfg.panel.classList.remove('open');
+  cfg.gear.setAttribute('aria-expanded', 'false');
+  syncCfgBackdrop();
+}
+
+function closeAllPadCfgs() {
+  padCfgs.forEach((_, i) => closePadCfg(i));
+}
+
+function openPadCfg(i) {
+  // Vários painéis podem ficar abertos ao mesmo tempo; a engrenagem alterna o próprio painel
+  if (padCfgs[i].panel.classList.contains('open')) {
+    closePadCfg(i);
+  } else {
+    padCfgs[i].panel.classList.add('open');
+    padCfgs[i].gear.setAttribute('aria-expanded', 'true');
+    syncCfgBackdrop();
+  }
+}
+
+// Fecha os painéis abertos só quando o clique é fora de qualquer pad; clicar em outro
+// pad (tocar ou abrir sua própria configuração) não fecha os painéis já abertos
+document.addEventListener('pointerdown', e => {
+  const insideAnyPad = padCfgs.some(cfg => cfg.wrap.contains(e.target));
+  if (insideAnyPad) return;
+  closeAllPadCfgs();
+});
+
+// Painel de configuração de cada pad: é criado uma vez e atualizado a cada render
+function buildPadCfg(i) {
+  const pad = () => config.scenes[currentScene].pads[i];
+
+  const panel = document.createElement('div');
+  panel.className = 'pad-cfg';
+
+  const header = document.createElement('div');
+  header.className = 'pad-cfg-header';
+  const title = document.createElement('span');
+  title.textContent = `Pad ${i + 1}`;
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'pad-cfg-close';
+  closeBtn.textContent = '×';
+  closeBtn.title = 'Fechar';
+  closeBtn.setAttribute('aria-label', 'Fechar configurações do pad');
+  closeBtn.addEventListener('click', () => closePadCfg(i));
+  header.append(title, closeBtn);
+
+  const field = document.createElement('div');
+  field.className = 'field';
+
+  // Arquivo de áudio: botão compacto que mostra o nome do arquivo
+  const fileWrap = document.createElement('div');
+  fileWrap.className = 'file-wrap';
+  const fileName = document.createElement('span');
+  fileName.textContent = 'Escolher…';
+  const file = document.createElement('input');
+  file.type = 'file';
+  file.accept = 'audio/*';
+  const fileBtn = document.createElement('label');
+  fileBtn.className = 'file-btn';
+  fileBtn.append(fileName, file);
+  file.addEventListener('change', () => {
+    if (file.files[0]) loadSample(file.files[0], i);
+    file.value = '';
+  });
+  fileWrap.append(fileBtn);
+  // Ação destrutiva separada (linha própria, vermelha, com texto) para não ficar perto do
+  // botão × de fechar o painel e evitar remover a amostra sem querer
+  const clearBtn = document.createElement('button');
+  clearBtn.className = 'remove-sample-btn';
+  clearBtn.textContent = '🗑 Remover amostra';
+  clearBtn.addEventListener('click', () => clearSample(i));
+
+  // Nome do pad (padrão: nome do sample, editável). Vazio volta ao nome padrão
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 40;
+  nameInput.setAttribute('aria-label', `Nome do pad ${i + 1}`);
+  nameInput.addEventListener('input', () => {
+    pad().name = nameInput.value;
+    save();
+    renderPads();
+  });
+  nameInput.addEventListener('change', () => {
+    const p = pad();
+    p.name = nameInput.value.trim() || (p.sampleName ? stripExt(p.sampleName) : '');
+    nameInput.value = p.name;
+    save();
+    renderPads();
+  });
+  nameInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === 'Escape') nameInput.blur();
+  });
+
+  // Modo de reprodução: um botão por modo, em vez de lista suspensa
+  const modeWrap = document.createElement('div');
+  modeWrap.className = 'mode-buttons';
+  const modeBtns = {};
+  Object.entries(MODE_LABELS).forEach(([v, t]) => {
+    const mb = document.createElement('button');
+    mb.type = 'button';
+    mb.className = 'mode-btn';
+    mb.textContent = t;
+    mb.addEventListener('click', () => {
+      const si = currentScene;
+      stopPad(si, i);
+      pad().mode = v;
+      save();
+      renderPads();
+    });
+    modeWrap.appendChild(mb);
+    modeBtns[v] = mb;
+  });
+
+  // Volume (0% a 300%, passos de VOL_STEP%), próprio de cada pad em cada cena, por botões -/+.
+  // Clique no valor volta ao volume inicial (100%)
+  const applyVolume = pct => {
+    pad().volume = pct / 100;
+    padGains[currentScene][i].gain.value = pad().volume;
+    save();
+    renderPads();
+  };
+  const { wrap: volWrap, down: volDown, val: volVal, up: volUp } = buildStepper({
+    downTitle: `-${VOL_STEP}%`,
+    upTitle: `+${VOL_STEP}%`,
+    resetTitle: 'Clique para voltar a 100%',
+    decrement: () => applyVolume(clampVolPct(Math.round(pad().volume * 100) - VOL_STEP)),
+    increment: () => applyVolume(clampVolPct(Math.round(pad().volume * 100) + VOL_STEP)),
+    reset: () => applyVolume(VOL_DEFAULT)
+  });
+
+  // Pitch (-7 a +7 semitons, em passos de meio tom), por botões -/+. Clique no valor volta a 0
+  const applyPitch = st => {
+    const si = currentScene;
+    pad().pitch = st;
+    if (pad().mode === 'chain') {
+      // Chain: o ciclo atual termina no tempo já agendado; o novo pitch vale a partir do próximo
+      scheduleNext();
+    } else {
+      // Demais modos: atualiza também as vozes que já estão tocando neste pad
+      const rate = pitchToRate(st);
+      for (const src of voiceSet(si, i)) setVoiceRate(src, rate);
+    }
+    save();
+    renderPads();
+  };
+  const { wrap: pitchWrap, down: pitchDown, val: pitchVal, up: pitchUp } = buildStepper({
+    downTitle: 'Meio tom abaixo',
+    upTitle: 'Meio tom acima',
+    resetTitle: 'Semitons — clique para resetar',
+    decrement: () => applyPitch(clampPitch(pad().pitch - 1)),
+    increment: () => applyPitch(clampPitch(pad().pitch + 1)),
+    reset: () => applyPitch(0)
+  });
+
+  field.append(
+    labelled('Arquivo', fileWrap),
+    labelled('Nome', nameInput),
+    stacked('Modo', modeWrap),
+    labelled('Volume', volWrap),
+    labelled('Pitch', pitchWrap)
+  );
+  panel.append(header, field, clearBtn);
+
+  return {
+    panel, clearBtn, name: nameInput, modeBtns,
+    volDown, volVal, volUp, pitchDown, pitchVal, pitchUp, fileName
+  };
+}
+
+// Controle genérico "−/valor/+", usado pelo Volume e pelo Pitch: cuida só da construção
+// dos elementos e de ligar cada botão à função correspondente; quem chama decide o que
+// incrementar, decrementar e resetar (volume e pitch têm faixas e passos diferentes)
+function buildStepper({ downTitle, upTitle, resetTitle, decrement, increment, reset }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'stepper-ctl';
+  const down = document.createElement('button');
+  down.type = 'button';
+  down.className = 'stepper-btn';
+  down.textContent = '−';
+  down.title = downTitle;
+  down.addEventListener('click', decrement);
+  const val = document.createElement('span');
+  val.className = 'stepper-val';
+  val.title = resetTitle;
+  val.addEventListener('click', reset);
+  const up = document.createElement('button');
+  up.type = 'button';
+  up.className = 'stepper-btn';
+  up.textContent = '+';
+  up.title = upTitle;
+  up.addEventListener('click', increment);
+  wrap.append(down, val, up);
+  return { wrap, down, val, up };
+}
+
+function labelled(text, el) {
+  const wrap = document.createElement('div');
+  wrap.className = 'cfg-row';
+  const span = document.createElement('small');
+  span.textContent = text;
+  wrap.append(span, el);
+  return wrap;
+}
+
+// Rótulo em cima, controle embaixo (para controles largos, como o grid de botões de modo)
+function stacked(text, el) {
+  const wrap = document.createElement('div');
+  wrap.className = 'cfg-stack';
+  const span = document.createElement('small');
+  span.textContent = text;
+  wrap.append(span, el);
+  return wrap;
+}
+
+for (let i = 0; i < PAD_COUNT; i++) {
+  const wrap = document.createElement('div');
+  wrap.className = 'pad-wrap';
+
+  const b = document.createElement('button');
+  b.className = 'pad';
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    pressPad(i); // já cuida de esperar o contexto de áudio acordar, se preciso
+  });
+  b.addEventListener('pointerup', () => releasePad(i));
+  b.addEventListener('pointerleave', () => releasePad(i));
+  b.addEventListener('pointercancel', () => releasePad(i));
+
+  // Botão ⚙ sobreposto ao canto do pad: abre o painel de configuração
+  const gear = document.createElement('button');
+  gear.className = 'pad-gear';
+  gear.textContent = '⚙';
+  gear.title = `Configurar pad ${i + 1}`;
+  gear.setAttribute('aria-label', `Configurar pad ${i + 1}`);
+  gear.setAttribute('aria-expanded', 'false');
+  gear.addEventListener('click', () => openPadCfg(i));
+
+  const cfg = buildPadCfg(i);
+  wrap.append(b, gear, cfg.panel);
+  padsEl.appendChild(wrap);
+  padButtons.push(b);
+  padCfgs.push({ ...cfg, gear, wrap });
+  // Criado uma vez e preservado à parte: renderPads() recria os outros filhos do pad
+  // (nome, tecla, modo) com replaceChildren, e a barra não pode ser perdida nesse processo
+  const playhead = document.createElement('div');
+  playhead.className = 'pad-playhead';
+  padPlayheads.push(playhead);
+}
+
+// O pad fica com brilho só se estiver tocando na cena atual
+function renderPadState(i) {
+  if (!padButtons[i]) return;
+  const nowT = ctx.currentTime;
+  let audible = false;
+  for (const v of voiceSet(currentScene, i)) {
+    if (v._startAt <= nowT) { audible = true; break; }
+  }
+  padButtons[i].classList.toggle('playing', audible);
+  padButtons[i].classList.toggle('queued', sameChain(pendingChain, currentScene, i));
+}
+
+function renderPads() {
+  const scene = config.scenes[currentScene];
+  padButtons.forEach((b, i) => {
+    const pad = scene.pads[i];
+    const k = document.createElement('span');
+    k.className = 'pad-key';
+    k.textContent = keyLabel(config.padKeys[i]);
+    const n = document.createElement('span');
+    n.className = 'pad-name';
+    n.textContent = displayName(pad);
+    // Modo do pad, discreto, no canto inferior esquerdo
+    const m = document.createElement('span');
+    m.className = 'pad-mode';
+    m.textContent = MODE_LABELS[pad.mode] ?? pad.mode;
+    b.replaceChildren(k, n, m, padPlayheads[i]);
+    if (pad.pitch !== 0) {
+      const pt = document.createElement('span');
+      pt.className = 'pad-pitch';
+      pt.textContent = `${pitchText(pad.pitch)} st`;
+      b.appendChild(pt);
+    }
+    // Cor do pad vem do modo; pads sem amostra ficam apagados
+    b.style.background = config.modeColors[pad.mode];
+    b.classList.toggle('empty', !pad.sampleName);
+    renderPadState(i);
+
+    // Sincroniza o painel do pad com os dados da cena atual
+    const cfg = padCfgs[i];
+    cfg.fileName.textContent = pad.sampleName ?? 'Escolher…';
+    cfg.clearBtn.disabled = !pad.sampleName;
+    cfg.name.disabled = !pad.sampleName;
+    // Não sobrescreve o campo enquanto o usuário está digitando nele
+    if (document.activeElement !== cfg.name) cfg.name.value = pad.sampleName ? displayName(pad) : '';
+    Object.entries(cfg.modeBtns).forEach(([v, btn]) => {
+      btn.style.background = config.modeColors[v];
+      btn.classList.toggle('selected', v === pad.mode);
+    });
+    const volPct = Math.round(pad.volume * 100);
+    cfg.volVal.textContent = `${volPct}%`;
+    cfg.volDown.disabled = volPct <= VOL_MIN;
+    cfg.volUp.disabled = volPct >= VOL_MAX;
+    cfg.pitchVal.textContent = pitchText(pad.pitch);
+    cfg.pitchDown.disabled = pad.pitch <= PITCH_MIN;
+    cfg.pitchUp.disabled = pad.pitch >= PITCH_MAX;
+  });
+}
+
+// ----- Interface: navegação de cenas e pânico -----
+const sceneNameEl = document.getElementById('sceneName');
+const sceneBgEl = document.getElementById('sceneBg');
+const sceneNumberEl = document.getElementById('sceneNumber');
+const outputModeEl = document.getElementById('outputMode');
+
+function renderSceneNav() {
+  const scene = config.scenes[currentScene];
+
+  // Número automático da cena: não muda ao renomear
+  sceneNumberEl.textContent = `${currentScene + 1}/${SCENE_COUNT}`;
+
+  // Não sobrescreve o campo enquanto o usuário está digitando nele
+  if (document.activeElement !== sceneNameEl) {
+    sceneNameEl.value = scene.name;
+  }
+  if (document.activeElement !== sceneBgEl) {
+    sceneBgEl.value = scene.bg;
+  }
+}
+
+// Renomeação da cena: salva a cada tecla, com fallback se o nome ficar vazio
+sceneNameEl.addEventListener('input', () => {
+  config.scenes[currentScene].name = sceneNameEl.value;
+  save();
+});
+sceneNameEl.addEventListener('change', () => {
+  if (!sceneNameEl.value.trim()) {
+    config.scenes[currentScene].name = `Cena ${currentScene + 1}`;
+    save();
+    sceneNameEl.value = config.scenes[currentScene].name;
+  }
+});
+sceneNameEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === 'Escape') sceneNameEl.blur();
+});
+
+// Cor de fundo da cena atual
+sceneBgEl.addEventListener('input', () => {
+  config.scenes[currentScene].bg = sceneBgEl.value;
+  document.body.style.background = sceneBgEl.value;
+  save();
+});
+
+// Seletor global de saída: estéreo ou mono (L+R)
+outputModeEl.addEventListener('change', () => {
+  config.outputMode = outputModeEl.value;
+  applyOutputMode();
+  save();
+});
+
+function renderAll() {
+  renderSceneNav();
+  renderPads();
+  renderKeyMenu();
+  outputModeEl.value = config.outputMode;
+}
+
+document.getElementById('scenePrev').addEventListener('click', () => switchScene(currentScene - 1));
+document.getElementById('sceneNext').addEventListener('click', () => switchScene(currentScene + 1));
+document.getElementById('panicBtn').addEventListener('click', () => stopAll());
+document.getElementById('clearSceneBtn').addEventListener('click', () => clearSceneSamples());
+
+// ----- Posição da reprodução (playhead) -----
+// Escolhe, entre as vozes tocando no pad, a mais recente que já começou a soar
+// (ignora vozes agendadas para o futuro, como o próximo ciclo do Chain já preparado)
+function displayVoice(si, pi) {
+  const now = ctx.currentTime;
+  let best = null;
+  for (const v of voiceSet(si, pi)) {
+    if (v._startAt > now) continue;
+    if (!best || v._startAt > best._startAt) best = v;
+  }
+  return best;
+}
+
+function updatePlayheads() {
+  const now = ctx.currentTime;
+  for (let i = 0; i < PAD_COUNT; i++) {
+    const el = padPlayheads[i];
+    const v = displayVoice(currentScene, i);
+    if (!v) {
+      el.style.opacity = 0;
+      continue;
+    }
+    // Duração real do ciclo/arquivo já considerando o pitch aplicado no início da voz.
+    // Obs.: se o pitch for mudado ao vivo durante um loop, a posição pode dar um pequeno
+    // salto visual, já que o cálculo assume um ritmo constante desde o início da voz.
+    const dur = v.buffer.duration / v._rate;
+    let phase = (now - v._startAt) / dur;
+    phase = v.loop ? phase - Math.floor(phase) : Math.min(Math.max(phase, 0), 1);
+    el.style.left = `${(phase * 100).toFixed(2)}%`;
+    el.style.opacity = 1;
+  }
+  requestAnimationFrame(updatePlayheads);
+}
+requestAnimationFrame(updatePlayheads);
+
+// ----- Latência -----
+const latencyEl = document.getElementById('latency');
+function updateLatency() {
+  const base = ctx.baseLatency;
+  const out = ctx.outputLatency;
+  const fmt = v => (v != null ? (v * 1000).toFixed(1) + ' ms' : 'n/d');
+  latencyEl.textContent = `Latência: base ${fmt(base)} · saída ${fmt(out)}`;
+}
+setInterval(updateLatency, 1000);
+
+// ----- Início -----
+buildKeyMenu();
+buildModeColorMenu();
+load();
+applyOutputMode();
+initGains();
+applySceneBg();
+renderAll();
+updateLatency();
+setSamplesReady(false);
+restoreSamples().finally(() => setSamplesReady(true));
+</script>
+</body>
+</html>

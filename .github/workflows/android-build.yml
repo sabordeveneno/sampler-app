@@ -1,0 +1,44 @@
+name: Android build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar o JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar o Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar o NDK (mesma versão do app/build.gradle.kts)
+        run: sdkmanager --install "ndk;26.3.11579264"
+
+      # Este projeto não tem o gradle-wrapper.jar comitado (é um binário; não foi possível
+      # gerá-lo no ambiente onde este projeto foi escrito). O setup-gradle resolve isso:
+      # ele mesmo baixa e disponibiliza o Gradle, então chamamos `gradle` direto, sem
+      # depender do `./gradlew`.
+      - name: Configurar o Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar o APK de debug
+        run: gradle assembleDebug --stacktrace
+
+      - name: Publicar o APK como artefato do workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
